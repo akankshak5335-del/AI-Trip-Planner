@@ -21,16 +21,22 @@ const Provider = ({
 }>) => {
 
 
+const {user, isLoaded: userLoaded}=useUser();
+const router = useRouter();
+
+// userEmail needs to be defined early for queries
+const userEmail = user?.primaryEmailAddress?.emailAddress ?? '';
+
 const CreateUser = useMutation(api.user.CreateNewUser)
+const getUserByEmail = useQuery(api.user.getUserByEmail, { email: userEmail });
 const [userDetail,setUserDetail] = useState<any>();
 const [tripDetailInfo,setTripDetailInfo] = useState<TripInfo | null>(null);
 const [initialPrompt, setInitialPrompt] = useState<string | null>(null);
 const [isEditing, setIsEditing] = useState(false);
 const [editingTripId, setEditingTripId] = useState<string | null>(null);
 const [suspensionChecked, setSuspensionChecked] = useState(false);
-
-const {user, isLoaded: userLoaded}=useUser();
-const router = useRouter();
+const [userCreationError, setUserCreationError] = useState<string | null>(null);
+const [isCreatingUser, setIsCreatingUser] = useState(false);
 
 const [mounted, setMounted] = useState(false);
 useEffect(() => setMounted(true), []);
@@ -42,6 +48,7 @@ useEffect(() => {
     console.log('[Provider] User logged out, resetting userDetail');
     setUserDetail(undefined);
     setSuspensionChecked(false);
+    setUserCreationError(null);
   }
   // When user logs in with a different email, reset old data
   else if (userDetail && user) {
@@ -50,30 +57,60 @@ useEffect(() => {
       console.log('[Provider] User changed, resetting userDetail');
       setUserDetail(undefined);
       setSuspensionChecked(false);
+      setUserCreationError(null);
     }
   }
 }, [user, userDetail]);
 
 // All hooks MUST be called unconditionally - even when not mounted yet
-const userEmail = user?.primaryEmailAddress?.emailAddress ?? '';
 const suspensionStatus = useQuery(api.user.checkSuspension, { email: userEmail });
 
 // useCallback must be at top level with other hooks
 const CreateNewUser = useCallback(async () => {
-  if (user) {
-    const result = await CreateUser({
-      email: user?.primaryEmailAddress?.emailAddress ?? '',
-      imageUrl: user?.imageUrl,
-      name: user?.fullName ?? ''
-    });
-    setUserDetail(result);
-  }
-}, [user, CreateUser]);
+  if (user && !isCreatingUser) {
+    setIsCreatingUser(true);
+    setUserCreationError(null);
 
-// useEffect for user creation
+    try {
+      console.log('[Provider] Creating/syncing user:', user.primaryEmailAddress?.emailAddress);
+
+      const result = await CreateUser({
+        email: user?.primaryEmailAddress?.emailAddress ?? '',
+        imageUrl: user?.imageUrl,
+        name: user?.fullName ?? ''
+      });
+
+      if (result) {
+        setUserDetail(result);
+        console.log('[Provider] User created/synced successfully:', result.email, 'ID:', result._id);
+      } else {
+        console.error('[Provider] CreateUser returned null/undefined');
+        setUserCreationError('Failed to create user record');
+      }
+    } catch (error) {
+      console.error('[Provider] Error creating user:', error);
+      setUserCreationError(error instanceof Error ? error.message : 'Unknown error');
+    } finally {
+      setIsCreatingUser(false);
+    }
+  }
+}, [user, CreateUser, isCreatingUser]);
+
+// useEffect for user creation - only trigger when user is loaded and no userDetail exists
 useEffect(() => {
-  user && CreateNewUser();
-}, [user, CreateNewUser]);
+  if (user && userLoaded && !userDetail && !isCreatingUser) {
+    console.log('[Provider] Triggering user creation for:', user.primaryEmailAddress?.emailAddress);
+    CreateNewUser();
+  }
+}, [user, userLoaded, userDetail, isCreatingUser, CreateNewUser]);
+
+// Fallback: use getUserByEmail query to set userDetail if CreateNewUser didn't work
+useEffect(() => {
+  if (getUserByEmail && !userDetail && userLoaded) {
+    console.log('[Provider] Fallback: Found user via getUserByEmail:', getUserByEmail.email);
+    setUserDetail(getUserByEmail);
+  }
+}, [getUserByEmail, userDetail, userLoaded]);
 
 // useEffect for suspension check
 useEffect(() => {

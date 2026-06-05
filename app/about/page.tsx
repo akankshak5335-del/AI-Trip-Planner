@@ -17,7 +17,7 @@ const About = () => {
           </p>
           <div className='mt-10'>
             <h2 className='text-2xl font-semibold text-foreground mb-4'>Contact Us</h2>
-            <a href="mailto:prajwalrajput24@gmail.com" className='hover:text-foreground smooth-transition'>prajwalrajput24@gmail.com</a>
+            <a href="mailto:omkarkakade701@gmail.com" className='hover:text-foreground smooth-transition'>omkarkakade701@gmail.com</a>
           </div>
         </div>
       </div>

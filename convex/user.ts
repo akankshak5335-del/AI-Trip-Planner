@@ -9,28 +9,40 @@ export const CreateNewUser=mutation({
         imageUrl:v.string()
     },
     handler: async(ctx,args) =>{
-        //is user already exist
-        const user = await ctx.db.query("UserTable")
-        .filter((q)=>q.eq(q.field('email'), args.email))
-        .collect();
+        console.log('[Convex] CreateNewUser called with email:', args.email);
 
-        if((user?.length ?? 0) === 0){
-            const userData ={
+        try {
+            // Check if user already exists - use first() for efficiency
+            const existingUser = await ctx.db.query("UserTable")
+                .filter((q)=>q.eq(q.field('email'), args.email))
+                .first();
+
+            if (existingUser) {
+                console.log('[Convex] User already exists:', args.email, 'ID:', existingUser._id);
+                return existingUser;
+            }
+
+            // Create new user
+            const userData = {
                 name: args.name,
                 email: args.email,
                 imageUrl: args.imageUrl,
                 role: "user" as const,
                 suspended: false,
-            }
+            };
 
-            //if not then if they do not exist, crete new user
-            const result  = await ctx.db.insert("UserTable",userData);
+            console.log('[Convex] Creating new user:', args.email);
+            const result = await ctx.db.insert("UserTable", userData);
+
             // Return the full inserted document
             const inserted = await ctx.db.get(result);
-            return inserted;
-        }
+            console.log('[Convex] User created successfully:', args.email, 'ID:', result);
 
-        return user[0];
+            return inserted;
+        } catch (error) {
+            console.error('[Convex] Error in CreateNewUser:', error);
+            throw error;
+        }
     }
 })
 
